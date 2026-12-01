@@ -339,6 +339,9 @@ export const SCENARIOS: Record<string, Scenario> = {
   bigdoc: { events: [...ready, onboarded], docs: [planDocFixture as unknown as Doc] },
   // The same plan doc: a view on every block (MR-102/103): ?demo=multiplayer
   multiplayer: { events: [...ready, onboarded], docs: [planDocFixture as unknown as Doc] },
+  // A doc whose plan and build sessions both finished: they stay on its Overview block, marked done.
+  docdone: { events: [...busy, { session: "B", kind: "sidecar.session_ended", payload: { ok: true }, at: 2390 }, { session: "D", kind: "sidecar.session_ended", payload: { ok: true }, at: 2391 }],
+    docs: [{ ...planDoc, blocks: decided(planDoc), build_sessions: ["D"] }] },
   broken: { events: [...busy, { session: "C", kind: "sidecar.session_ended", payload: { ok: false, reason: "Claude Code process exited with code 1\nError: ENOENT: no such file or directory, open '/Users/me/.claude/settings.json'\n    at Object.openSync (node:fs:596:3)\n    at readSettings (cli.js:12:9)" }, at: 2395 }], docs: [planDoc] },
   archive: {
     events: [...busy, { session: "D", kind: "ui.session_archived", at: 2400 }, { session: "C", kind: "sidecar.session_ended", payload: { ok: true }, at: 2390 }, { session: "C", kind: "ui.session_archived", at: 2401 }],
