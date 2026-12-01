@@ -90,6 +90,7 @@ describe("Overview grouping (decision 40)", () => {
     expect(blocks.map((b) => b.id)).toEqual(["built", "done", "done2"]);
     expect(blocks[1]).toMatchObject({ parent: "built", role: "plan", lamp: "done" });
     expect(blocks[2]).toMatchObject({ parent: "built", role: "build", lamp: "done" });
+    expect(overview(st, [d], {}).find((a) => a.workspace === "personal")!.counts.progress).toBe(1);
   });
   it("puts errors, interruptions and sessions that ended with steps open in resume", () => {
     expect(ids("personal", "resume")).toEqual(["open"]);

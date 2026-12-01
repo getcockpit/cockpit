@@ -36,8 +36,14 @@ export function Wall({ state, all = state, workspace = "personal", docs, archive
   const queue = useMemo(() => needsQueue(sessions, docs, state.outside), [sessions, docs, state.outside]);
   const running = tiles.filter((t) => !inReviewTray(t.tile));
   const review = tiles.filter((t) => inReviewTray(t.tile));
-  const tileOf = useMemo(() => new Map(running.map((t) => [t.s.id, t])), [running]);
-  const grouped = useMemo(() => groupByDoc(docs, running.map((t) => t.s.id)), [docs, running]);
+  const tileOf = useMemo(() => new Map(tiles.map((t) => [t.s.id, t])), [tiles]);
+  // A doc keeps its plan and build sessions once they finish, so its work stays easy to follow; finished
+  // ones still wait in the review tray too. Only running sessions are left loose.
+  const grouped = useMemo(() => {
+    const g = groupByDoc(docs, tiles.map((t) => t.s.id));
+    const on = new Set(running.map((t) => t.s.id));
+    return { ...g, loose: g.loose.filter((id) => on.has(id)) };
+  }, [docs, tiles, running]);
   const spawned = useMemo(() => groupSpawned(grouped.loose, grouped.groups.flatMap((g) => g.sessions.map((m) => m.id)), state.sessions), [grouped, state.sessions]);
   const count = (k: TileSpec["state"]) => tiles.filter((t) => t.tile.state === k).length;
   const [sel, setSel] = useState(0);

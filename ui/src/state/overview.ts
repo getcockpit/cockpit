@@ -300,7 +300,9 @@ export function overview(state: Pick<AppState, "sessions" | "workspaces"> & { ou
       units.sort((a, b) => Number(b.some((x) => x.needs)) - Number(a.some((x) => x.needs)));
       groups[g] = units.flat();
     }
-    const counts: Counts = { needs: needsQueue(sessions, wsDocs, w.id === "personal" ? state.outside ?? [] : []).length, resume: groups.resume.length, progress: groups.progress.length, review: groups.review.length };
+    // Finished sessions on a doc's block are there to follow, not to count.
+    const live = (bs: OverviewBlock[]) => bs.filter((b) => !(b.kind === "session" && finished.has(b.id))).length;
+    const counts: Counts = { needs: needsQueue(sessions, wsDocs, w.id === "personal" ? state.outside ?? [] : []).length, resume: live(groups.resume), progress: live(groups.progress), review: live(groups.review) };
     return { workspace: w.id, name: w.name, index, folder: w.folder, counts, groups, w: AREA_W, h: areaHeight(groups) };
   });
   const at = place(built, layout, aspect);
