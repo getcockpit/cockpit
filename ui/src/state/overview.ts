@@ -249,10 +249,15 @@ export function overview(state: Pick<AppState, "sessions" | "workspaces"> & { ou
     const sessions = Object.values(state.sessions).filter((s) => s.workspace === w.id);
     const wsDocs = docsIn(docs, state.sessions, w.id);
     const groups: Record<OverviewGroup, OverviewBlock[]> = { resume: [], progress: [], review: [] };
+    // Finished sessions have no column of their own, but a doc's plan and build sessions stay on its block.
+    const finished = new Map<string, OverviewBlock>();
     for (const s of sessions) {
       const tile = pickTile(s);
       const g = sessionGroup(s, tile);
-      if (!g) continue;
+      if (!g) {
+        if (!s.archivedAt && !s.fromDeleted) finished.set(s.id, { kind: "session", id: s.id, title: sessionTitle(s), lamp: "done", needs: false, status: "Done", step: null, sig: "done" });
+        continue;
+      }
       const needs = tile.state === "needs_you";
       // Ended with steps still open isn't done: it shows as stopped, like an interrupted one.
       const lamp = s.status === "ended" && !needs ? "interrupted" : tile.state;
@@ -267,12 +272,13 @@ export function overview(state: Pick<AppState, "sessions" | "workspaces"> & { ou
     }
     // A doc's sessions leave their own column and follow the doc's block, as one unit (MR-168).
     const where = new Map(GROUPS.flatMap((g) => groups[g].map((b) => [`${b.kind}:${b.id}`, g] as const)));
-    const byDoc = groupByDoc(wsDocs.filter((d) => where.has(`doc:${d.id}`)), sessions.filter((s) => where.has(`session:${s.id}`)).map((s) => s.id)).groups;
+    const byDoc = groupByDoc(wsDocs.filter((d) => where.has(`doc:${d.id}`)), sessions.filter((s) => where.has(`session:${s.id}`) || finished.has(s.id)).map((s) => s.id)).groups;
     const children = new Map<string, OverviewBlock[]>();
     for (const { doc, sessions: members } of byDoc) {
       children.set(doc.id, members.map(({ id, role }) => {
-        const g = where.get(`session:${id}`)!, i = groups[g].findIndex((b) => b.kind === "session" && b.id === id);
-        return { ...groups[g].splice(i, 1)[0], parent: doc.id, role };
+        const g = where.get(`session:${id}`);
+        const b = g ? groups[g].splice(groups[g].findIndex((x) => x.kind === "session" && x.id === id), 1)[0] : finished.get(id)!;
+        return { ...b, parent: doc.id, role };
       }));
     }
     // Spawned sessions leave their column too and follow their parent's block, wherever it is (MR-179).
