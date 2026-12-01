@@ -54,7 +54,7 @@ remote-push = { path = "../crates/remote-push" }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time", "io-util"] }
 hmac = "0.12"
 sha2 = "0.10"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 getrandom = "0.3"
 data-encoding = "2"
 
