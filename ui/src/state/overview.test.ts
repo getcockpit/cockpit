@@ -81,6 +81,16 @@ describe("Overview grouping (decision 40)", () => {
     expect(p.indexOf("rev")).toBe(p.indexOf("drafting") + 1);
     expect(area("personal").groups.progress.find((b) => b.id === "rev")).toMatchObject({ parent: "drafting", role: "plan" });
   });
+  it("keeps a doc's finished plan and build sessions on its block, marked done", () => {
+    const d = doc("built", "done", { build_sessions: ["done2"] });
+    const st = replay([...start("done", "personal"), todos("done", 2, 2), result("done"), ev("sidecar.session_ended", { ok: true }, "done"),
+      ...start("done2", "personal"), todos("done2", 2, 2), result("done2"), ev("sidecar.session_ended", { ok: true }, "done2"),
+      ...start("loose", "personal"), result("loose"), ev("sidecar.session_ended", { ok: true }, "loose")]);
+    const blocks = Object.values(overview(st, [d], {}).find((a) => a.workspace === "personal")!.groups).flat();
+    expect(blocks.map((b) => b.id)).toEqual(["built", "done", "done2"]);
+    expect(blocks[1]).toMatchObject({ parent: "built", role: "plan", lamp: "done" });
+    expect(blocks[2]).toMatchObject({ parent: "built", role: "build", lamp: "done" });
+  });
   it("puts errors, interruptions and sessions that ended with steps open in resume", () => {
     expect(ids("personal", "resume")).toEqual(["open"]);
     expect(ids("ws_b", "resume").sort()).toEqual(["err", "int"]);
