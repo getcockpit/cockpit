@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-12-11
+
+### Added
+- **Prompts from your terminal sessions in the needs-you queue:** turn on Terminal sessions in Settings, and permission prompts from Claude Code running in tmux, iTerm or a plain terminal land in the queue too. Answer in Cockpit or in the terminal, whichever comes first. macOS and Linux.
+- **The PR report:** for one repo, PRs a week, PR size, approvals, changes requested, fixes to the same files within a week and who carries the review load, split by PRs written with Claude Code and the rest. Read through `gh`, no Claude usage; copy it as Markdown or an image with names left out. Open it from ⌘K → Review.
+- **"Updated 5m ago" on every Wall tile,** counted from Claude's last move in that session, with the exact time on hover.
+
+### Changed
+- **One-line install first on every OS:** `install.sh` on macOS and Linux, `install.ps1` on Windows.
+- **A doc's finished plan and build sessions stay with the doc** on the Wall and the Overview, marked done, and no longer count in the Overview's totals.
+
 ## [0.1.27] - 2026-11-24
 
 ### Added
