@@ -247,7 +247,7 @@ const flows: Flow[] = [
   } },
   { name: "J8 PR report from the Review list: numbers, names off when shared (MR-219)", run: async () => {
     await ui.open("busy");
-    await ui.press("Meta+k");
+    await ui.key("Mod+k"); // ⌘K on a Mac, Ctrl+K on Windows and Linux
     await ui.clickCss('[data-mr="KindTile"][data-mr-source="review"]');
     await ui.clickCss('[data-mr="PrReportOpen"]');
     await ui.tags("PrReport", 1);
