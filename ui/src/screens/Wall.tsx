@@ -19,6 +19,7 @@ import { needsQueue } from "../picker/queue";
 import { QuickStart } from "../components/QuickStart";
 import { NoClaude } from "../components/NoClaude";
 import { plural, sessionTitle } from "../picker/title";
+import { sinceLabel } from "../picker/now";
 import { ViewTabs } from "../components/ViewTabs";
 
 // The wall (decision 17): lamps, a keyboard-driven needs-you queue, a stable running grid that
@@ -291,9 +292,18 @@ function Tile({ s, tile, docTag, grouped, compactWindow, onOpen, onOpenDoc, onDi
             ? <ProgressTrack segs={planSegs(s.todos)} pct={tile.progress === null ? null : Math.round(tile.progress * 100)} left={tile.planOpen ? tile.step : tileStep(s.todos, tile.step)} source={s.id} fill />
             : <div className="mr-row"><div className="mr-grow"><Bar value={tile.progress} tone={tile.state === "needs_you" ? "needs" : undefined} /></div><span className="mr-mono mr-ink2" style={{ fontSize: 12 }}>{tile.progressLabel || tile.step}</span></div>}
         {tileNote(tile) && <span className="mr-ink2" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{tileNote(tile)}</span>}
+        <Updated at={s.heardAt} source={s.id} />
       </div>
     </button>
   );
+}
+
+// The tile's bottom row: when Claude last did anything in the session ("Updated 5m ago"), refreshed every 30 s.
+function Updated({ at, source }: { at: number; source: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const age = sinceLabel(Math.max(now, at) - at);
+  return <span className="mr-mono mr-ink2" data-mr="Updated" data-mr-source={source} title={`Last update ${new Date(at).toLocaleString()}`} style={{ fontSize: 12, marginTop: "auto" }}>{age === "just now" ? "Updated just now" : `Updated ${age}`}</span>;
 }
 
 // Started by another session (MR-176): ↳, naming the parent on hover.
