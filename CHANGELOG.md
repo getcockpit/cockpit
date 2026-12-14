@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-12-14
+
+### Changed
+- **Ready-to-review and interrupted rows on the Wall say when they were last updated** ("8m ago"), like the big tiles, with the exact time on hover. They no longer show a file count, so the title has more room.
+
 ## [0.1.28] - 2026-12-11
 
 ### Added
