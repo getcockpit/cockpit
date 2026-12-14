@@ -658,15 +658,23 @@ struct AppHost(tauri::AppHandle);
 
 /// The light stream's rules for rows after the first sync (the same as `EventLog::now_rows`):
 /// workspace rows, and for sessions that aren't archived their starts, asks, answers, messages,
-/// titles and turn ends. Archiving drops a session; starting or unarchiving adds it.
+/// titles and turn ends. Archiving drops a session, and so does deleting its workspace (the UI's
+/// reducer archives those sessions); starting or unarchiving adds it.
 #[derive(Default)]
 pub struct Light {
     live: std::collections::HashSet<String>,
+    /// Where each session the stream has seen start or move is. A session unarchived after the
+    /// first sync isn't here, so deleting its workspace won't drop it until the phone reconnects.
+    workspace: std::collections::HashMap<String, String>,
 }
 
 impl Light {
     fn from_rows(rows: &[Stored]) -> Self {
-        Self { live: rows.iter().filter(|r| r.kind == "ui.session_requested").filter_map(|r| r.session_id.clone()).collect() }
+        let mut l = Self::default();
+        for r in rows.iter().filter(|r| matches!(r.kind.as_str(), "ui.session_requested" | "ui.session_moved")) {
+            l.keep(r);
+        }
+        l
     }
 
     pub fn keep(&mut self, r: &Stored) -> bool {
@@ -674,11 +682,33 @@ impl Light {
         if r.kind.starts_with("doc.") || r.kind.starts_with("ui.doc_") {
             return true;
         }
-        let Some(s) = r.session_id.as_deref() else { return r.kind.starts_with("ui.workspace_") || r.kind == "sidecar.limits" };
+        let Some(s) = r.session_id.as_deref() else {
+            if r.kind == "ui.workspace_deleted" {
+                if let Some(id) = payload(r)["id"].as_str() {
+                    // Its sessions are archived and now in Personal, as in the UI's reducer.
+                    for (s, w) in self.workspace.iter_mut().filter(|(_, w)| w.as_str() == id) {
+                        self.live.remove(s);
+                        *w = crate::workspaces::PERSONAL.to_owned();
+                    }
+                }
+            }
+            return r.kind.starts_with("ui.workspace_") || r.kind == "sidecar.limits";
+        };
         match r.kind.as_str() {
-            "ui.session_requested" | "ui.session_unarchived" => {
+            "ui.session_requested" => {
+                let ws = payload(r)["workspace"].as_str().unwrap_or(crate::workspaces::PERSONAL).to_owned();
+                self.workspace.insert(s.to_owned(), ws);
                 self.live.insert(s.to_owned());
                 return true;
+            }
+            "ui.session_unarchived" => {
+                self.live.insert(s.to_owned());
+                return true;
+            }
+            "ui.session_moved" => {
+                if let Some(to) = payload(r)["to"].as_str() {
+                    self.workspace.insert(s.to_owned(), to.to_owned());
+                }
             }
             "ui.session_archived" => return self.live.remove(s),
             _ => {}
@@ -689,6 +719,10 @@ impl Light {
                 || matches!(r.kind.as_str(), "sidecar.session_started" | "sidecar.session_ended" | "sidecar.permission_request" | "ui.permission_answered" | "ui.message_sent" | "session.titled")
                 || (r.kind == "sidecar.sdk" && r.json.contains("\"type\":\"result\"") && serde_json::from_str::<Value>(&r.json).is_ok_and(|v| v["payload"]["message"]["type"] == "result")))
     }
+}
+
+fn payload(r: &Stored) -> Value {
+    serde_json::from_str::<Value>(&r.json).map(|mut v| v["payload"].take()).unwrap_or_default()
 }
 
 /// Light stream: a turn end keeps what lamps and the phone show (type, error, a short result
@@ -1546,6 +1580,31 @@ mod tests {
         assert!(l.keep(&row(Some("s"), "sidecar.sdk", serde_json::json!({ "message": { "type": "result" } }))));
         assert!(l.keep(&row(Some("s"), "ui.session_archived", serde_json::json!({}))), "the phone learns it's archived");
         assert!(!l.keep(&row(Some("s"), "ui.message_sent", serde_json::json!({}))));
+    }
+
+    #[test]
+    fn light_drops_the_sessions_of_a_deleted_workspace() {
+        let row = |sid: Option<&str>, kind: &str, payload: serde_json::Value| Stored { id: "1".into(), kind: kind.into(), session_id: sid.map(Into::into), created_at: 0, json: serde_json::json!({ "kind": kind, "payload": payload }).to_string() };
+        let ask = |sid: &str| row(Some(sid), "sidecar.permission_request", serde_json::json!({}));
+        // From the first sync: "in_w" started in w, "moved_in" moved there, "moved_out" left it.
+        let mut l = Light::from_rows(&[
+            row(Some("in_w"), "ui.session_requested", serde_json::json!({ "workspace": "w" })),
+            row(Some("moved_in"), "ui.session_requested", serde_json::json!({ "workspace": null })),
+            row(Some("moved_out"), "ui.session_requested", serde_json::json!({ "workspace": "w" })),
+            row(Some("moved_in"), "ui.session_moved", serde_json::json!({ "from": "personal", "to": "w" })),
+            row(Some("moved_out"), "ui.session_moved", serde_json::json!({ "from": "w", "to": "personal" })),
+        ]);
+        // Live: "later" starts in w.
+        assert!(l.keep(&row(Some("later"), "ui.session_requested", serde_json::json!({ "workspace": "w" }))));
+        assert!(l.keep(&row(None, "ui.workspace_deleted", serde_json::json!({ "id": "w" }))), "the phone learns it's gone");
+        for gone in ["in_w", "moved_in", "later"] {
+            assert!(!l.keep(&ask(gone)), "{gone} was archived with its workspace");
+        }
+        assert!(l.keep(&ask("moved_out")));
+        // Unarchived, it's a Personal session: deleting another workspace leaves it.
+        assert!(l.keep(&row(Some("in_w"), "ui.session_unarchived", serde_json::json!({}))));
+        assert!(l.keep(&row(None, "ui.workspace_deleted", serde_json::json!({ "id": "w2" }))));
+        assert!(l.keep(&ask("in_w")));
     }
 
     #[test]

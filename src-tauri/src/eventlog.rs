@@ -204,12 +204,24 @@ impl EventLog {
 
     /// Cockpit Remote's "now" for a phone without a cache: up to `upto`, the rows of sessions that
     /// aren't archived (their starts, asks, answers, messages, titles and turn ends, of any age) and
-    /// the workspace rows. Rows after `upto` follow through `remote::keep_light`, which applies the
+    /// the workspace rows. Rows after `upto` follow through `remote::Light`, which applies the
     /// same rules one row at a time.
+    ///
+    /// Deleting a workspace archives its sessions as the UI's reducer sees it, without a
+    /// `ui.session_archived` row each: `gone` is those sessions (in the workspace when it was
+    /// deleted, not unarchived or started since).
     pub fn now_rows(&self, upto: &str) -> rusqlite::Result<Vec<WireEvent>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "WITH live AS (SELECT DISTINCT session_id FROM events WHERE kind = 'ui.session_requested' AND session_id NOT IN
+            "WITH placed AS (SELECT session_id, id, CASE kind WHEN 'ui.session_moved' THEN json_extract(payload, '$.to')
+                 ELSE coalesce(json_extract(payload, '$.workspace'), 'personal') END AS ws
+               FROM events WHERE kind IN ('ui.session_requested', 'ui.session_moved')),
+             gone AS (SELECT p.session_id FROM events d JOIN placed p ON p.id < d.id AND p.ws = json_extract(d.payload, '$.id')
+               WHERE d.kind = 'ui.workspace_deleted'
+                 AND NOT EXISTS (SELECT 1 FROM placed q WHERE q.session_id = p.session_id AND q.id > p.id AND q.id < d.id)
+                 AND NOT EXISTS (SELECT 1 FROM events x WHERE x.session_id = p.session_id AND x.id > d.id
+                   AND x.kind IN ('ui.session_unarchived', 'sidecar.session_started'))),
+             live AS (SELECT DISTINCT session_id FROM events WHERE kind = 'ui.session_requested' AND session_id NOT IN gone AND session_id NOT IN
                (SELECT session_id FROM events e WHERE kind = 'ui.session_archived' AND id = (SELECT max(id) FROM events x
                   WHERE x.session_id = e.session_id AND x.kind IN ('ui.session_archived', 'ui.session_unarchived', 'ui.session_requested', 'sidecar.session_started'))))
              SELECT id, session_id, kind, payload, anchor, created_at, origin FROM events
@@ -366,6 +378,28 @@ mod tests {
         let ids: Vec<String> = log.now_rows(&upto).unwrap().into_iter().map(|e| e.id).collect();
         assert_eq!(ids, vec![ws.id, start.id, result.id, ask.id], "no transcript detail, nothing archived, nothing after upto");
         assert!(!ids.contains(&sdk.id) && !ids.contains(&gone.id) && !ids.contains(&later.id));
+    }
+
+    // Deleting a workspace archives its sessions (the UI's reducer) without an archive row each:
+    // the phone's "now" leaves them out too, unless one was moved out first or unarchived since.
+    #[test]
+    fn now_rows_leave_out_sessions_of_a_deleted_workspace() {
+        let log = EventLog::in_memory().unwrap();
+        let started = |s: &str, ws: Option<&str>| log.append(Some(s), "ui.session_requested", &json!({ "workspace": ws }), None).unwrap().id;
+        let stays = started("stays", None);
+        let deleted = started("deleted", Some("w"));
+        let moved_out = started("moved_out", Some("w"));
+        let moved = log.append(Some("moved_out"), "ui.session_moved", &json!({ "from": "w", "to": "personal" }), None).unwrap().id;
+        let moved_in = started("moved_in", None);
+        log.append(Some("moved_in"), "ui.session_moved", &json!({ "from": "personal", "to": "w" }), None).unwrap();
+        let back = started("back", Some("w"));
+        let other = started("other", Some("w2"));
+        log.append(None, "ui.workspace_deleted", &json!({ "id": "w" }), None).unwrap();
+        let unarchived = log.append(Some("back"), "ui.session_unarchived", &json!({}), None).unwrap().id;
+        let upto = log.last_id().unwrap().unwrap();
+        let ids: Vec<String> = log.now_rows(&upto).unwrap().into_iter().filter(|e| e.session_id.is_some()).map(|e| e.id).collect();
+        assert_eq!(ids, vec![stays, moved_out, moved, back, other, unarchived]);
+        assert!(!ids.contains(&deleted) && !ids.contains(&moved_in));
     }
 
     // MR-204: one session's rows come from the session index, never a scan of the whole log.
