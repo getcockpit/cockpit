@@ -18,7 +18,7 @@ import { answerAsk, answerOutside, AskRow, OutsideRow, DocNeedsRow, FixRow, Flow
 import { needsQueue } from "../picker/queue";
 import { QuickStart } from "../components/QuickStart";
 import { NoClaude } from "../components/NoClaude";
-import { plural, sessionTitle } from "../picker/title";
+import { sessionTitle } from "../picker/title";
 import { sinceLabel } from "../picker/now";
 import { ViewTabs } from "../components/ViewTabs";
 
@@ -202,7 +202,7 @@ export function Wall({ state, all = state, workspace = "personal", docs, archive
                 <button key={s.id} type="button" className="mr-row" data-mr="ReviewRow" data-mr-source={s.id} {...dragSession(s, sessionTitle(s))} onClick={() => { if (!consumeDrag()) onOpen(s.id); }} style={{ padding: "10px 12px", border: 0, background: "var(--mr-well)", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", touchAction: "none" }}>
                   <StateMark s={tile.state} />
                   <span className="mr-grow mr-ellipsis">{s.spawnedBy && <SpawnTag s={s} />}{sessionTitle(s)}</span>
-                  {Object.keys(s.files).length > 0 && <span className="mr-mono mr-dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{plural(Object.keys(s.files).length, "file")}</span>}
+                  <Updated at={s.heardAt} source={s.id} short />
                   <span className="mr-key" role="button" tabIndex={0} title="Mark done and move to the archive" style={{ minHeight: 28 }} onClick={(e) => { e.stopPropagation(); void api.archive(s); }} onKeyDown={(e) => { if (keyOf(e) === "Enter") { e.stopPropagation(); void api.archive(s); } }}>Done ✓</span>
                   {s.status === "interrupted" && s.sdkSessionId && <span className="mr-key" role="button" tabIndex={0} style={{ minHeight: 28 }} onClick={(e) => { e.stopPropagation(); void api.resume(s); }} onKeyDown={(e) => { if (keyOf(e) === "Enter") { e.stopPropagation(); void api.resume(s); } }}>Resume ↻</span>}
                 </button>
@@ -299,11 +299,12 @@ function Tile({ s, tile, docTag, grouped, compactWindow, onOpen, onOpenDoc, onDi
 }
 
 // The tile's bottom row: when Claude last did anything in the session ("Updated 5m ago"), refreshed every 30 s.
-function Updated({ at, source }: { at: number; source: string }) {
+// `short` is the review row's variant: just "5m ago", inline.
+function Updated({ at, source, short }: { at: number; source: string; short?: boolean }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const age = sinceLabel(Math.max(now, at) - at);
-  return <span className="mr-mono mr-ink2" data-mr="Updated" data-mr-source={source} title={`Last update ${new Date(at).toLocaleString()}`} style={{ fontSize: 12, marginTop: "auto" }}>{age === "just now" ? "Updated just now" : `Updated ${age}`}</span>;
+  return <span className="mr-mono mr-ink2" data-mr="Updated" data-mr-source={source} title={`Last update ${new Date(at).toLocaleString()}`} style={short ? { fontSize: 12, whiteSpace: "nowrap" } : { fontSize: 12, marginTop: "auto" }}>{short ? age : age === "just now" ? "Updated just now" : `Updated ${age}`}</span>;
 }
 
 // Started by another session (MR-176): ↳, naming the parent on hover.
