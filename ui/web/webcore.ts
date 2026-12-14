@@ -2,6 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import init, { WebPeer, type WebLink } from "../../crates/remote-web/pkg/remote_web.js";
 import type { MrEvent } from "../src/state/types";
+import { rowStore } from "./rows";
 
 // Cockpit Remote's web core (decision 46). Lives outside src/ with its own entry (ui/web), so the
 // desktop and native builds never need the wasm package, which only scripts/build-remote-web.sh
@@ -27,8 +28,8 @@ const PAIRED = "mr.remote.paired";
 const CREDENTIAL = "mr.remote.passkey";
 
 const status = { connected: false, live: false, error: null as string | null, known: { workspaces: [], repos: [] } as Known, pushKey: null as string | null, nonce: "", app: null as { version: string; root: string; sw?: string } | null, installed: null as string | null, loaderChanged: false };
-const events: MrEvent[] = [];
-const ids = new Set<string>();
+const rows = rowStore((e) => void emit("mr-event", e));
+const events = rows.list;
 const acks = new Map<string, Waiter<unknown>>();
 const sessionReqs = new Map<string, Waiter<MrEvent[]>>();
 const docReqs = new Map<string, Waiter<unknown[]>>();
@@ -61,15 +62,6 @@ function getPeer(): Promise<WebPeer> {
   return peer;
 }
 
-function addEvents(list: MrEvent[], live: boolean) {
-  for (const e of list) {
-    if (ids.has(e.id)) continue;
-    ids.add(e.id);
-    events.push(e);
-    if (live) void emit("mr-event", e);
-  }
-}
-
 function onFrame(gen: number, f: Frame) {
   if (gen !== generation) return; // a link we've already dropped
   switch (f.t) {
@@ -82,7 +74,7 @@ function onFrame(gen: number, f: Frame) {
       changed();
       break;
     case "events":
-      addEvents(f.events as MrEvent[], status.live);
+      rows.add(f.events as MrEvent[], status.live);
       break;
     case "live":
       status.live = true;
@@ -348,9 +340,7 @@ async function handle(cmd: string, a: Record<string, unknown>): Promise<unknown>
     case "instance_id": throw new Error("phone");
     case "events_list": {
       await Promise.race([synced.done, new Promise((r) => setTimeout(r, 15_000))]);
-      const after = (a.after as string | null) ?? "";
-      const limit = Number(a.limit ?? 5000);
-      return events.filter((e) => e.id > after).sort((x, y) => (x.id < y.id ? -1 : 1)).slice(0, limit);
+      return rows.page((a.after as string | null) ?? "", Number(a.limit ?? 5000));
     }
     case "events_session": return sessionRows(String(a.sessionId));
     case "remote_state": {
@@ -363,8 +353,7 @@ async function handle(cmd: string, a: Record<string, unknown>): Promise<unknown>
       const passkey = await makePasskey("your Mac");
       const out = JSON.parse(await p.pair(String(a.text), String(a.name ?? "iPhone"), passkey, (code: string) => void emit("mr-remote-code", code))) as Paired;
       localStorage.setItem(PAIRED, JSON.stringify(out));
-      events.length = 0;
-      ids.clear();
+      rows.clear();
       synced = deferred();
       changed();
       void connect();
@@ -396,8 +385,7 @@ async function handle(cmd: string, a: Record<string, unknown>): Promise<unknown>
       localStorage.removeItem(KEY);
       localStorage.removeItem(CREDENTIAL);
       peer = null;
-      events.length = 0;
-      ids.clear();
+      rows.clear();
       Object.assign(status, { connected: false, live: false, error: null, pushKey: null });
       const sub = await navigator.serviceWorker?.ready.then((r) => r.pushManager.getSubscription()).catch(() => null);
       await sub?.unsubscribe();
