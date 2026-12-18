@@ -55,7 +55,7 @@ tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time"
 hmac = "0.12"
 sha2 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-getrandom = "0.3"
+getrandom = "0.4"
 data-encoding = "2"
 
 
