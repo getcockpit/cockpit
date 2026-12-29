@@ -46,23 +46,24 @@ export function ModelPicker({ s, models }: { s: SessionState; models: ModelRow[]
       </button>
       {open && (
         <div role="dialog" aria-label="Model and effort" className="mr-pop"
-          style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, width: 380, zIndex: 20, background: "var(--mr-tile)", boxShadow: "0 0 0 1px var(--mr-ink-3), 0 8px 24px rgba(21,24,27,.2)", display: "flex", flexDirection: "column", padding: "8px 0" }}>
+          style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, width: 380, zIndex: 20, background: "var(--mr-tile)", boxShadow: "0 0 0 1px var(--mr-ink-3), 0 8px 24px rgba(21,24,27,.2)", display: "flex", flexDirection: "column", padding: "8px 0", maxHeight: "calc(100vh - var(--mr-focus-head, 0px) - 8px)", overflowY: "auto" }}>
           <span className="mr-dim" style={{ padding: "0 12px 6px", fontSize: 12 }}>Running: <span className="mr-mono">{s.model ?? "not started yet"}</span></span>
           {s.modelError && <span style={{ padding: "0 12px 6px", fontSize: 12, color: "var(--mr-error)" }} data-mr="ModelError" data-mr-source={s.id}>Not switched: {s.modelError}</span>}
-          <div role="radiogroup" aria-label="Model" style={{ display: "flex", flexDirection: "column" }}>
+          {/* Only the models scroll, so Effort stays in view however many there are. */}
+          <div role="radiogroup" aria-label="Model" style={{ display: "flex", flexDirection: "column", flex: "0 1 auto", minHeight: models.length > 1 ? 96 : 0, overflowY: "auto", overscrollBehavior: "contain" }}>
             {models.length === 0 && <span className="mr-dim" style={{ padding: "6px 12px" }}>Asking Claude Code which models you have…</span>}
             {models.map((r) => {
               const on = row?.value === r.value;
               return (
                 <button key={r.value} type="button" role="radio" aria-checked={on} onClick={() => pickModel(r)} data-mr="ModelRow" data-mr-source={r.value}
-                  style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, border: 0, padding: "7px 12px", font: "inherit", textAlign: "left", cursor: "pointer", color: "var(--mr-ink)", background: on ? "var(--mr-well)" : "transparent", boxShadow: on ? "inset 3px 0 0 var(--mr-selected)" : undefined }}>
+                  style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, flexShrink: 0, border: 0, padding: "7px 12px", font: "inherit", textAlign: "left", cursor: "pointer", color: "var(--mr-ink)", background: on ? "var(--mr-well)" : "transparent", boxShadow: on ? "inset 3px 0 0 var(--mr-selected)" : undefined }}>
                   <strong>{r.displayName}</strong>
                   <span className="mr-dim" style={{ fontSize: 12 }}>{r.description}</span>
                 </button>
               );
             })}
           </div>
-          <div style={{ padding: "10px 12px 4px", display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ padding: "10px 12px 4px", flexShrink: 0, display: "flex", flexDirection: "column", gap: 6 }}>
             <span style={{ fontWeight: 700 }}>Effort</span>
             {efforts.length === 0
               ? <span className="mr-dim" style={{ fontSize: 12 }}>{models.length ? "This model has no effort levels." : "—"}</span>
